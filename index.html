@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b72e7">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="乗り潰し">
+  <meta name="description" content="鉄道路線の乗車記録と達成率を管理するPWA">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <title>乗り潰し管理</title>
+  <style>
+    :root{--bg:#eef3f8;--card:#fff;--text:#142033;--sub:#667085;--primary:#0b72e7;--primary2:#004db6;--border:#dfe7ef;--danger:#d92d20;--shadow:0 10px 24px rgba(22,51,84,.09)}
+    @media(prefers-color-scheme:dark){:root{--bg:#0e1520;--card:#17202d;--text:#f4f7fb;--sub:#a9b5c5;--primary:#4da3ff;--primary2:#1477dc;--border:#2a3849;--danger:#ff6b60;--shadow:0 10px 24px rgba(0,0,0,.24)}}
+    *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+    html{background:var(--bg)}
+    body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic UI",sans-serif;padding:calc(16px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom))}
+    .app{max-width:680px;margin:0 auto}
+    header{display:flex;align-items:center;gap:12px;margin:2px 2px 16px}
+    header img{width:48px;height:48px;border-radius:13px;box-shadow:var(--shadow)}
+    h1{font-size:23px;margin:0;letter-spacing:.02em}.subtitle{font-size:13px;color:var(--sub);margin-top:3px}
+    .summary{background:linear-gradient(135deg,var(--primary),var(--primary2));color:#fff;border-radius:24px;padding:22px;box-shadow:var(--shadow);margin-bottom:16px}
+    .summary-label{font-size:14px;opacity:.9}.percent{font-weight:800;font-size:50px;line-height:1.04;margin:7px 0}.count{font-size:14px;opacity:.92}
+    .bar{height:12px;background:rgba(255,255,255,.25);border-radius:999px;overflow:hidden;margin-top:16px}.fill{height:100%;width:0;background:#fff;border-radius:999px;transition:width .25s ease}
+    .toolbar{display:grid;grid-template-columns:1fr auto;gap:10px;margin-bottom:12px}
+    .search{width:100%;min-height:48px;border:1px solid var(--border);border-radius:15px;background:var(--card);color:var(--text);padding:0 15px;font-size:16px;outline:none;box-shadow:0 3px 12px rgba(22,51,84,.04)}
+    .search:focus{border-color:var(--primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--primary) 18%,transparent)}
+    .filter{min-height:48px;border:1px solid var(--border);border-radius:15px;background:var(--card);color:var(--text);padding:0 12px;font-size:15px}
+    .route-list{display:grid;gap:10px}.route{background:var(--card);border:1px solid var(--border);border-radius:17px;box-shadow:0 4px 14px rgba(22,51,84,.04);overflow:hidden}
+    .route label{min-height:64px;padding:12px 15px;display:flex;align-items:center;gap:13px;cursor:pointer}.route input{position:absolute;opacity:0;pointer-events:none}
+    .check{width:28px;height:28px;flex:0 0 28px;border:2px solid #aeb9c7;border-radius:9px;display:grid;place-items:center;transition:.18s}.route input:checked+.check{background:var(--primary);border-color:var(--primary)}.route input:checked+.check::after{content:"✓";font-weight:900;color:#fff;font-size:18px}
+    .route-name{font-size:17px;font-weight:650}.route-sub{font-size:12px;color:var(--sub);margin-top:2px}.empty{text-align:center;color:var(--sub);padding:30px 10px}
+    .actions{margin-top:18px}.reset{width:100%;min-height:50px;border:1px solid color-mix(in srgb,var(--danger) 35%,transparent);border-radius:15px;background:color-mix(in srgb,var(--danger) 8%,var(--card));color:var(--danger);font-weight:700;font-size:15px;cursor:pointer}
+    .note{text-align:center;color:var(--sub);font-size:12px;margin:15px 0 0}
+    @media(min-width:560px){body{padding-left:24px;padding-right:24px}.route-list{grid-template-columns:1fr 1fr}}
+  </style>
+</head>
+<body>
+<main class="app">
+  <header>
+    <img src="./icon-192.png" alt="乗り潰し管理アイコン">
+    <div><h1>乗り潰し管理</h1><div class="subtitle">乗った路線をタップして記録</div></div>
+  </header>
+
+  <section class="summary" aria-label="達成状況">
+    <div class="summary-label">乗り潰し達成率</div>
+    <div class="percent"><span id="percent">0.0</span>%</div>
+    <div class="count"><span id="completed">0</span> / <span id="total">0</span> 路線</div>
+    <div class="bar"><div id="progressFill" class="fill"></div></div>
+  </section>
+
+  <div class="toolbar">
+    <input id="search" class="search" type="search" placeholder="路線名を検索" autocomplete="off" aria-label="路線名を検索">
+    <select id="filter" class="filter" aria-label="表示条件">
+      <option value="all">すべて</option>
+      <option value="done">乗車済</option>
+      <option value="todo">未乗車</option>
+    </select>
+  </div>
+
+  <section id="routeList" class="route-list" aria-live="polite"></section>
+  <div class="actions"><button id="resetButton" class="reset" type="button">全記録をリセット</button></div>
+  <p class="note">記録はこの端末のブラウザ内に保存されます。</p>
+</main>
+<script>
+  const STORAGE_KEY = 'noritsubushi.routes.v1';
+  const routes = [
+    ['山手線','JR東日本'],['京浜東北線','JR東日本'],['中央線快速','JR東日本'],['中央・総武線','JR東日本'],
+    ['総武本線','JR東日本'],['常磐線','JR東日本'],['武蔵野線','JR東日本'],['京葉線','JR東日本'],
+    ['成田線','JR東日本'],['内房線','JR東日本'],['外房線','JR東日本'],['久留里線','JR東日本'],
+    ['京成本線','京成電鉄'],['京成松戸線','京成電鉄'],['北総線','北総鉄道'],['東武アーバンパークライン','東武鉄道'],
+    ['つくばエクスプレス','首都圏新都市鉄道'],['流鉄流山線','流鉄'],['東京モノレール','東京モノレール'],['りんかい線','東京臨海高速鉄道']
+  ];
+  const $ = id => document.getElementById(id);
+  function loadState(){try{return JSON.parse(localStorage.getItem(STORAGE_KEY))||{}}catch{return {}}}
+  function saveState(state){localStorage.setItem(STORAGE_KEY,JSON.stringify(state))}
+  function esc(value){return value.replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]))}
+  function render(){
+    const state=loadState(); const keyword=$('search').value.trim().toLowerCase(); const mode=$('filter').value;
+    const completed=routes.reduce((n,[name])=>n+(state[name]?1:0),0); const percent=routes.length?completed/routes.length*100:0;
+    $('completed').textContent=completed; $('total').textContent=routes.length; $('percent').textContent=percent.toFixed(1); $('progressFill').style.width=percent+'%';
+    const visible=routes.filter(([name,company])=>{const done=!!state[name]; const hit=(name+' '+company).toLowerCase().includes(keyword); return hit&&(mode==='all'||(mode==='done'&&done)||(mode==='todo'&&!done));});
+    $('routeList').innerHTML=visible.length?visible.map(([name,company])=>{const done=!!state[name];return `<article class="route"><label><input type="checkbox" data-route="${esc(name)}" ${done?'checked':''}><span class="check" aria-hidden="true"></span><span><span class="route-name">${esc(name)}</span><span class="route-sub">${esc(company)}</span></span></label></article>`}).join(''):'<div class="empty">該当する路線はありません</div>';
+  }
+  $('routeList').addEventListener('change',e=>{if(!e.target.matches('input[data-route]'))return;const state=loadState();state[e.target.dataset.route]=e.target.checked;saveState(state);render()});
+  $('search').addEventListener('input',render); $('filter').addEventListener('change',render);
+  $('resetButton').addEventListener('click',()=>{if(confirm('すべての乗車記録を削除しますか？')){localStorage.removeItem(STORAGE_KEY);render()}});
+  if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(console.error))}
+  render();
+</script>
+</body>
+</html>
